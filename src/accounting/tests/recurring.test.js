@@ -19,6 +19,8 @@ describe('recurring schedules', () => {
     const r = afterCreating({ interval: 'month', every: 1, startDate: '2026-01-15', nextDate: '2026-01-15', count: 0 }, 2);
     expect(r.nextDate).toBe('2026-03-15');
     expect(r.count).toBe(2);
+    // The last occurrence created (Feb 15), not the first of the run.
+    expect(r.lastCreated).toBe('2026-02-15');
     expect(isFinished({ ...r, maxCount: 2 })).toBe(true);
     expect(describeSchedule({ interval: 'month', every: 3 })).toBe('Every 3 months');
   });
@@ -34,6 +36,31 @@ describe('recurring schedules', () => {
     expect(runRecurring(s)).toBe(0);
     const r = [...s.recurring.values()][0];
     expect(r.nextDate).toBe('2026-04-01');
+    // Catching up three months at once: the previous date is the latest
+    // invoice created, not the first one of the run.
+    expect(r.lastCreated).toBe('2026-03-01');
+  });
+  it('does not record closed-period dates it skipped as created', () => {
+    const { s, customer } = makeBooks({ today: '2026-03-10' });
+    s.saveSettings({ closeDate: '2026-02-28' });
+    s.put('recurring', { name: 'R', type: 'invoice', interval: 'month', every: 1, startDate: '2026-01-01', nextDate: '2026-01-01', mode: 'scheduled', active: true, count: 0, lastCreated: '2025-12-01',
+      template: { type: 'invoice', contactId: customer.id, lines: [{ amount: 100 }] } });
+    // Jan and Feb fall in the closed period and are stepped past; only the
+    // March invoice is created.
+    expect(runRecurring(s)).toBe(1);
+    const r = [...s.recurring.values()][0];
+    expect(r.nextDate).toBe('2026-04-01');
+    expect(r.lastCreated).toBe('2026-03-01');
+  });
+  it('keeps the previous last-created date when every due date is closed', () => {
+    const { s, customer } = makeBooks({ today: '2026-03-10' });
+    s.saveSettings({ closeDate: '2026-03-31' });
+    s.put('recurring', { name: 'R', type: 'invoice', interval: 'month', every: 1, startDate: '2026-01-01', nextDate: '2026-01-01', mode: 'scheduled', active: true, count: 0, lastCreated: '2025-12-01',
+      template: { type: 'invoice', contactId: customer.id, lines: [{ amount: 100 }] } });
+    expect(runRecurring(s)).toBe(0);
+    const r = [...s.recurring.values()][0];
+    expect(r.nextDate).toBe('2026-04-01');
+    expect(r.lastCreated).toBe('2025-12-01');
   });
   it('leaves reminders for a person to review', () => {
     const { s, customer } = makeBooks({ today: '2026-03-10' });
