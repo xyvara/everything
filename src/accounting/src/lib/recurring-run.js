@@ -47,7 +47,9 @@ export function runRecurring(store, { only = null, includeReminders = false, cap
       }
     }
     if (n || skipped) {
-      store.put('recurring', afterCreating(r, n + skipped));
+      // Skipped dates were stepped past, not created: only a date that
+      // actually produced a transaction may become lastCreated.
+      store.put('recurring', afterCreating(r, n + skipped, n ? dates[skipped + n - 1] : r.lastCreated));
       created += n;
     }
   }
