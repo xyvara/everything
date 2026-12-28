@@ -57,13 +57,24 @@ export function dueDates(r, today, cap = 24) {
   return out;
 }
 
-/** The schedule after `n` occurrences were created. */
-export function afterCreating(r, n) {
+/**
+ * The schedule after stepping past `n` occurrences. `lastCreated` is the
+ * date of the last occurrence actually created — on a catch-up run that
+ * creates several at once it is the latest of them, not the first. A caller
+ * that also stepped past occurrences it did not create (dates in a closed
+ * period) passes the real last-created date, or the previous one when it
+ * created nothing, so a skipped date is never recorded as created.
+ */
+export function afterCreating(r, n, lastCreated) {
   if (!n) return r;
   const anchor = +(r.startDate || r.nextDate).slice(8, 10);
   let d = r.nextDate;
-  for (let i = 0; i < n; i++) d = advance(d, r.interval, r.every, r.interval === 'month' || r.interval === 'year' ? anchor : undefined);
-  return { ...r, nextDate: d, count: (r.count || 0) + n, lastCreated: r.nextDate };
+  let last = r.nextDate;
+  for (let i = 0; i < n; i++) {
+    last = d;
+    d = advance(d, r.interval, r.every, r.interval === 'month' || r.interval === 'year' ? anchor : undefined);
+  }
+  return { ...r, nextDate: d, count: (r.count || 0) + n, lastCreated: lastCreated ?? last };
 }
 
 export function describeSchedule(r) {
